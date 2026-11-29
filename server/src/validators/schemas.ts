@@ -1,13 +1,23 @@
 import { z } from 'zod';
 
-export const registerSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(8, 'Password must be at least 8 characters'),
-  fullName: z.string().min(2).max(100),
-  role: z.enum(['CANDIDATE', 'HR']),
-  companyName: z.string().min(2).max(120).optional(),
-  companyDomain: z.string().min(3).max(120).optional(),
-});
+export const registerSchema = z
+  .object({
+    email: z.string().email(),
+    password: z.string().min(8, 'Password must be at least 8 characters'),
+    fullName: z.string().min(2).max(100),
+    role: z.enum(['CANDIDATE', 'HR']),
+    companyName: z.string().min(2).max(120).optional(),
+    companyDomain: z.string().min(3).max(120).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.role === 'HR' && (!data.companyName || data.companyName.trim().length < 2)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['companyName'],
+        message: 'Company name is required for HR accounts',
+      });
+    }
+  });
 
 export const loginSchema = z.object({
   email: z.string().email(),

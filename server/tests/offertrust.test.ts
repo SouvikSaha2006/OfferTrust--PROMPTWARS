@@ -323,4 +323,38 @@ describe('OfferTrust End-to-End Integration Suite (Isolated DB)', () => {
       ),
     ).toBe(false);
   });
+
+  it('Test 11 (User Registration & Duplicate Rejection): POST /api/auth/register creates user, rejects 409 duplicate, and login blocks blacklisted', async () => {
+    const regRes = await request(app).post('/api/auth/register').send({
+      fullName: 'Meera Nair',
+      email: 'meera.nair@freshworks.com',
+      password: 'SecurePassword@123',
+      role: 'HR',
+      companyName: 'Freshworks Inc',
+    });
+
+    expect(regRes.status).toBe(201);
+    expect(regRes.body.token).toBeTruthy();
+    expect(regRes.body.user.companyDomain).toBe('freshworks.com');
+    expect(regRes.body.user.role).toBe('HR');
+
+    const dupRes = await request(app).post('/api/auth/register').send({
+      fullName: 'Meera Nair Duplicate',
+      email: 'meera.nair@freshworks.com',
+      password: 'SecurePassword@123',
+      role: 'HR',
+      companyName: 'Freshworks Inc',
+    });
+
+    expect(dupRes.status).toBe(409);
+    expect(dupRes.body.error.code).toBe('EMAIL_EXISTS');
+
+    const blacklistedLogin = await request(app).post('/api/auth/login').send({
+      email: 'hr@apexglobalfake.com',
+      password: 'OfferTrust@2026',
+    });
+
+    expect(blacklistedLogin.status).toBe(403);
+    expect(blacklistedLogin.body.error.code).toBe('ACCOUNT_BLACKLISTED');
+  });
 });

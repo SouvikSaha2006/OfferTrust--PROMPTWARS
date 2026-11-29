@@ -69,6 +69,18 @@ export const api = {
       body: JSON.stringify({ email, password }),
     }),
 
+  register: (payload: {
+    fullName: string;
+    email: string;
+    password: string;
+    role: 'CANDIDATE' | 'HR';
+    companyName?: string;
+  }) =>
+    requestJson<{ user: AuthUser; token: string }>('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
   publicVerify: (offerCode: string) =>
     requestJson<PublicVerificationResult>(
       `/api/public/verify/${encodeURIComponent(offerCode.trim())}`,
