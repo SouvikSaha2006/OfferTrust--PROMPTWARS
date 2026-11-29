@@ -1,0 +1,128 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String         @id @default(cuid())
+  email         String         @unique
+  passwordHash  String
+  fullName      String
+  role          String         @default("CANDIDATE") // "CANDIDATE" | "HR" | "ADMIN"
+  companyName   String?
+  companyDomain String?
+  isVerifiedOrg Boolean        @default(false)
+  isBlacklisted Boolean        @default(false)
+  createdAt     DateTime       @default(now())
+
+  offers        Offer[]        @relation("CandidateOffers")
+  consentGrants ConsentGrant[] @relation("CandidateConsents")
+  fraudReports  FraudReport[]  @relation("ReportedFrauds")
+
+  @@index([role])
+  @@index([companyName])
+}
+
+model Offer {
+  id                       String         @id @default(cuid())
+  offerCode                String         @unique // e.g., "OT-2026-8841"
+  candidateId              String
+  candidateEmail           String
+  companyName              String
+  hrEmail                  String
+  roleTitle                String
+  ctcTotal                 Float
+  fixedPay                 Float
+  variablePay              Float
+  currency                 String         @default("INR")
+  joiningDate              DateTime
+  verificationStatus       String         @default("PENDING_VERIFICATION") // "PENDING_VERIFICATION" | "VERIFIED" | "REJECTED" | "EXPIRED"
+  candidateStatus          String         @default("OFFERED") // "OFFERED" | "ACCEPTED" | "DECLINED" | "WITHDRAWN" | "JOINED"
+  documentSha256           String         @unique
+  forensicScore            Int
+  forensicFlags            String         @default("[]") // JSON array string
+  shareCompensationDefault Boolean        @default(false)
+  createdAt                DateTime       @default(now())
+
+  candidate                User           @relation("CandidateOffers", fields: [candidateId], references: [id], onDelete: Cascade)
+  consentGrants            ConsentGrant[]
+  fraudReports             FraudReport[]
+
+  @@index([candidateEmail, companyName])
+  @@index([candidateId])
+  @@index([hrEmail])
+}
+
+model ConsentGrant {
+  id                  String   @id @default(cuid())
+  offerId             String
+  candidateId         String
+  hrEmail             String
+  canViewCompensation Boolean  @default(false)
+  expiresAt           DateTime
+  revoked             Boolean  @default(false)
+  createdAt           DateTime @default(now())
+
+  offer               Offer    @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  candidate           User     @relation("CandidateConsents", fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@index([offerId, hrEmail])
+  @@index([candidateId])
+}
+
+model FraudReport {
+  id                  String           @id @default(cuid())
+  offerId             String?
+  targetIdentifier    String
+  targetType          String           // "CANDIDATE" | "HR" | "COMPANY"
+  reporterId          String
+  category            String           // "FAKE_LETTER" | "SALARY_INFLATION" | "IMPERSONATION" | "OFFER_SHOPPING_FRAUD"
+  description         String
+  evidenceHash        String
+  status              String           @default("UNDER_REVIEW") // "UNDER_REVIEW" | "VERIFIED_FRAUD" | "DISMISSED"
+  adminDecisionReason String?
+  appealText          String?
+  appealStatus        String           @default("NONE") // "NONE" | "PENDING" | "REVIEWED"
+  createdAt           DateTime         @default(now())
+
+  offer               Offer?           @relation(fields: [offerId], references: [id], onDelete: SetNull)
+  reporter            User             @relation("ReportedFrauds", fields: [reporterId], references: [id], onDelete: Cascade)
+  blacklistEntries    BlacklistEntry[]
+
+  @@index([targetIdentifier])
+  @@index([status])
+}
+
+model BlacklistEntry {
+  id               String      @id @default(cuid())
+  entityName       String
+  entityIdentifier String      @unique
+  entityType       String      // "CANDIDATE" | "HR" | "COMPANY"
+  reason           String
+  evidenceHash     String
+  fraudReportId    String
+  isActive         Boolean     @default(true)
+  createdAt        DateTime    @default(now())
+
+  fraudReport      FraudReport @relation(fields: [fraudReportId], references: [id], onDelete: Cascade)
+
+  @@index([entityType, isActive])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorEmail String
+  action     String
+  entityType String
+  entityId   String
+  details    String
+  chainHash  String
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
