@@ -10,6 +10,11 @@ import type {
   PublicVerificationResult,
 } from '../types/offertrust';
 
+const API_BASE_URL = (import.meta.env.VITE_API_URL ?? 'http://localhost:5000/api').replace(
+  /\/+$/,
+  '',
+);
+
 export class ApiError extends Error {
   public readonly status: number;
   public readonly code: string;
@@ -34,7 +39,8 @@ async function requestJson<T>(
     headers.set('Content-Type', 'application/json');
   }
 
-  const res = await fetch(path, {
+  const normalizedPath = path.startsWith('/api') ? path.slice(4) : path;
+  const res = await fetch(`${API_BASE_URL}${normalizedPath}`, {
     ...options,
     headers,
   });
