@@ -24,6 +24,8 @@ export async function createConsentGrant(
       candidateEmail: req.user.email,
       hrEmail: body.hrEmail,
       canViewCompensation: body.canViewCompensation,
+      disclosureLevel: body.disclosureLevel,
+      thresholdAmount: body.thresholdAmount,
       expiresAt: body.expiresAt,
     });
     res.status(201).json({ consentGrant: grant });

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  getOfferPassport,
   issueOffer,
   listMyOffers,
   updateOfferStatus,
@@ -20,6 +21,7 @@ import {
 export const offerRouter = Router();
 
 offerRouter.get('/my', authenticate, listMyOffers);
+offerRouter.get('/:id/passport', authenticate, getOfferPassport);
 
 offerRouter.post(
   '/upload',

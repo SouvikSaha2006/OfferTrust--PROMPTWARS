@@ -4,10 +4,12 @@ import type {
   BenchmarkEntry,
   BlacklistEntryRecord,
   ConsentGrant,
+  DisclosureLevel,
   FraudReportRecord,
   HrCandidateOfferView,
   OfferRecord,
   PublicVerificationResult,
+  VerifiableOfferPassport,
 } from '../types/offertrust';
 
 const API_BASE_URL = (import.meta.env.VITE_API_URL ?? 'http://localhost:5000/api').replace(
@@ -74,6 +76,9 @@ export const api = {
 
   getMyOffers: (token: string) =>
     requestJson<{ offers: OfferRecord[] }>('/api/offers/my', {}, token),
+
+  getOfferPassport: (token: string, offerId: string) =>
+    requestJson<VerifiableOfferPassport>(`/api/offers/${offerId}/passport`, {}, token),
 
   uploadOffer: (token: string, formData: FormData) =>
     requestJson<{
@@ -148,7 +153,8 @@ export const api = {
     payload: {
       offerId: string;
       hrEmail: string;
-      canViewCompensation: boolean;
+      disclosureLevel: DisclosureLevel;
+      thresholdAmount?: number;
       expiresAt: string;
     },
   ) =>

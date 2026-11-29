@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useState, type DragEvent, type FormEvent } from 'react';
-import { FileUp, KeyRound, ShieldCheck, Trash2, X } from 'lucide-react';
+import { Award, Check, Copy, FileUp, KeyRound, QrCode, ShieldCheck, Trash2, X } from 'lucide-react';
 import { api } from '../lib/api';
-import type { AuthUser, OfferRecord } from '../types/offertrust';
+import type {
+  AuthUser,
+  DisclosureLevel,
+  OfferRecord,
+  VerifiableOfferPassport,
+} from '../types/offertrust';
 import { StatusBadge } from './StatusBadge';
 
 interface CandidatePortalProps {
@@ -36,9 +41,14 @@ export function CandidatePortal({ token, user, onAnnounce }: CandidatePortalProp
   // Consent Vault Drawer state
   const [drawerOffer, setDrawerOffer] = useState<OfferRecord | null>(null);
   const [consentHrEmail, setConsentHrEmail] = useState('arjun.k@zohocorp.com');
-  const [canViewComp, setCanViewComp] = useState(true);
+  const [disclosureLevel, setDisclosureLevel] = useState<DisclosureLevel>('BRACKET_PROOF');
+  const [thresholdAmount, setThresholdAmount] = useState('1500000');
   const [expiryDays, setExpiryDays] = useState('7');
   const [consentError, setConsentError] = useState<string | null>(null);
+
+  // Verifiable Offer Passport modal state
+  const [passport, setPassport] = useState<VerifiableOfferPassport | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   const loadOffers = useCallback(async () => {
     setLoading(true);
@@ -136,6 +146,12 @@ export function CandidatePortal({ token, user, onAnnounce }: CandidatePortalProp
       return;
     }
 
+    const parsedThreshold = Number(thresholdAmount);
+    if (disclosureLevel === 'BRACKET_PROOF' && (!parsedThreshold || parsedThreshold <= 0)) {
+      setConsentError('Please enter a valid positive minimum threshold amount.');
+      return;
+    }
+
     setConsentError(null);
     const days = Math.max(1, Number(expiryDays) || 7);
     const expiresAt = new Date(Date.now() + days * 86400_000).toISOString();
@@ -144,13 +160,35 @@ export function CandidatePortal({ token, user, onAnnounce }: CandidatePortalProp
       await api.grantConsent(token, {
         offerId: drawerOffer.id,
         hrEmail: consentHrEmail,
-        canViewCompensation: canViewComp,
+        disclosureLevel,
+        ...(disclosureLevel === 'BRACKET_PROOF' ? { thresholdAmount: parsedThreshold } : {}),
         expiresAt,
       });
-      onAnnounce(`Consent granted to ${consentHrEmail} for ${drawerOffer.offerCode}.`);
+      onAnnounce(`Granted ${disclosureLevel} consent to ${consentHrEmail} for ${drawerOffer.offerCode}.`);
       await loadOffers();
     } catch (err) {
       setConsentError(err instanceof Error ? err.message : 'Failed to grant consent.');
+    }
+  }
+
+  async function handleOpenPassport(offerId: string) {
+    try {
+      const res = await api.getOfferPassport(token, offerId);
+      setPassport(res);
+      setCopiedLink(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load Offer Passport.');
+    }
+  }
+
+  async function handleCopyPassportLink() {
+    if (!passport) return;
+    try {
+      await navigator.clipboard.writeText(passport.verificationUrl);
+      setCopiedLink(true);
+      onAnnounce('Verification link copied to clipboard.');
+    } catch {
+      onAnnounce(`Verification URL: ${passport.verificationUrl}`);
     }
   }
 
@@ -437,14 +475,26 @@ export function CandidatePortal({ token, user, onAnnounce }: CandidatePortalProp
                     </select>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setDrawerOffer(offer)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
-                  >
-                    <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-                    Consent Vault ({offer.consentGrants?.filter((g) => !g.revoked).length ?? 0})
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {offer.verificationStatus === 'VERIFIED' && (
+                      <button
+                        type="button"
+                        onClick={() => void handleOpenPassport(offer.id)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+                      >
+                        <Award className="h-3.5 w-3.5" aria-hidden="true" />
+                        Offer Passport
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setDrawerOffer(offer)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+                    >
+                      <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                      Consent Vault ({offer.consentGrants?.filter((g) => !g.revoked).length ?? 0})
+                    </button>
+                  </div>
                 </div>
               </article>
             ))}
@@ -498,39 +548,60 @@ export function CandidatePortal({ token, user, onAnnounce }: CandidatePortalProp
                     className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor="consent-disclosure-tier"
+                    className="block text-xs font-semibold text-slate-700"
+                  >
+                    Selective Disclosure Tier
+                  </label>
+                  <select
+                    id="consent-disclosure-tier"
+                    value={disclosureLevel}
+                    onChange={(e) => setDisclosureLevel(e.target.value as DisclosureLevel)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+                  >
+                    <option value="EXISTENCE_ONLY">Existence Only (Company &amp; Salary Redacted)</option>
+                    <option value="BRACKET_PROOF">Salary Bracket Proof (Prove CTC ≥ ₹X)</option>
+                    <option value="FULL_BREAKDOWN">Full CTC Breakdown (Company &amp; Exact Pay)</option>
+                  </select>
+                </div>
+
+                {disclosureLevel === 'BRACKET_PROOF' && (
                   <div>
                     <label
-                      htmlFor="consent-expiry-days"
+                      htmlFor="consent-threshold"
                       className="block text-xs font-semibold text-slate-700"
                     >
-                      Expires In (Days)
+                      Minimum Threshold to Prove (INR)
                     </label>
                     <input
-                      id="consent-expiry-days"
+                      id="consent-threshold"
                       type="number"
                       min={1}
-                      max={90}
-                      value={expiryDays}
-                      onChange={(e) => setExpiryDays(e.target.value)}
+                      value={thresholdAmount}
+                      onChange={(e) => setThresholdAmount(e.target.value)}
                       className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
                     />
                   </div>
-                  <div className="flex items-end pb-2">
-                    <label
-                      htmlFor="consent-view-comp"
-                      className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-800"
-                    >
-                      <input
-                        id="consent-view-comp"
-                        type="checkbox"
-                        checked={canViewComp}
-                        onChange={(e) => setCanViewComp(e.target.checked)}
-                        className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus-visible:ring-2 focus-visible:ring-indigo-600"
-                      />
-                      Share CTC Breakdown
-                    </label>
-                  </div>
+                )}
+
+                <div>
+                  <label
+                    htmlFor="consent-expiry-days"
+                    className="block text-xs font-semibold text-slate-700"
+                  >
+                    Expires In (Days)
+                  </label>
+                  <input
+                    id="consent-expiry-days"
+                    type="number"
+                    min={1}
+                    max={90}
+                    value={expiryDays}
+                    onChange={(e) => setExpiryDays(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+                  />
                 </div>
                 {consentError && (
                   <p id="consent-drawer-error" className="text-xs font-semibold text-rose-700" role="alert">
@@ -561,8 +632,10 @@ export function CandidatePortal({ token, user, onAnnounce }: CandidatePortalProp
                       <div>
                         <p className="font-semibold text-slate-900">{grant.hrEmail}</p>
                         <p className="text-slate-600">
-                          {grant.canViewCompensation ? 'CTC Visible' : 'Status Only'} • Expires{' '}
-                          {new Date(grant.expiresAt).toLocaleDateString()}
+                          {grant.disclosureLevel === 'BRACKET_PROOF' && grant.thresholdAmount
+                            ? `Bracket ≥ ₹${grant.thresholdAmount.toLocaleString()}`
+                            : grant.disclosureLevel.replace(/_/g, ' ')}{' '}
+                          • Expires {new Date(grant.expiresAt).toLocaleDateString()}
                         </p>
                       </div>
                       {grant.revoked ? (
@@ -585,6 +658,85 @@ export function CandidatePortal({ token, user, onAnnounce }: CandidatePortalProp
               </div>
             </div>
           </aside>
+        </div>
+      )}
+
+      {/* Verifiable Offer Passport Modal */}
+      {passport && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="passport-modal-title"
+            className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
+          >
+            <div className="flex items-start justify-between border-b border-slate-200 pb-4">
+              <div className="flex items-center gap-2">
+                <Award className="h-6 w-6 text-emerald-600" aria-hidden="true" />
+                <div>
+                  <h3 id="passport-modal-title" className="text-lg font-bold text-slate-900">
+                    Verifiable Offer Passport
+                  </h3>
+                  <p className="text-xs text-slate-600">
+                    W3C-Aligned Cryptographic Offer Credential
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPassport(null)}
+                aria-label="Close Offer Passport modal"
+                className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="mt-5 flex flex-col items-center gap-4 rounded-xl bg-slate-900 p-5 text-white sm:flex-row">
+              <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl bg-white p-2 text-slate-900">
+                <QrCode className="h-16 w-16" aria-hidden="true" />
+              </div>
+              <div className="min-w-0 flex-1 space-y-1.5 text-xs">
+                <span className="inline-flex rounded-full bg-emerald-500/20 px-2.5 py-0.5 font-semibold text-emerald-300">
+                  VERIFIED CREDENTIAL
+                </span>
+                <p className="text-sm font-bold text-white">
+                  {passport.verifiableCredential.credentialSubject.companyName} —{' '}
+                  {passport.verifiableCredential.credentialSubject.roleTitle}
+                </p>
+                <p className="font-mono text-slate-300">
+                  Code: {passport.verifiableCredential.credentialSubject.offerCode} • Score:{' '}
+                  {passport.verifiableCredential.credentialSubject.forensicScore}/100
+                </p>
+                <p className="truncate font-mono text-[11px] text-indigo-300">
+                  HMAC-SHA256: {passport.cryptographicSignature.slice(0, 28)}…
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+              <span className="truncate font-mono text-xs text-slate-500 max-w-[260px]">
+                {passport.verificationUrl}
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleCopyPassportLink()}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+              >
+                {copiedLink ? (
+                  <>
+                    <Check className="h-4 w-4" aria-hidden="true" />
+                    Copied!
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-4 w-4" aria-hidden="true" />
+                    Copy Verification Link
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

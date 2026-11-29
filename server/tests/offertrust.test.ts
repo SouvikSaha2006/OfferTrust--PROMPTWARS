@@ -14,6 +14,7 @@ vi.hoisted(() => {
 import { seedDatabase } from '../prisma/seed.js';
 import { createApp } from '../src/app.js';
 import { prisma } from '../src/config/prisma.js';
+import { verifyOfferSignature } from '../src/services/disclosure.service.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const serverRoot = path.resolve(__dirname, '..');
@@ -252,5 +253,74 @@ describe('OfferTrust End-to-End Integration Suite (Isolated DB)', () => {
     expect(res.body.ctcTotal).toBeUndefined();
     expect(res.body.fixedPay).toBeUndefined();
     expect(res.body.variablePay).toBeUndefined();
+  });
+
+  it('Test 9 (BRACKET_PROOF Selective Disclosure): proves minimum threshold without leaking exact CTC or company', async () => {
+    const targetOffer = await prisma.offer.findUnique({
+      where: { offerCode: 'OT-2026-8841' },
+      select: { id: true },
+    });
+    expect(targetOffer).not.toBeNull();
+
+    const grantRes = await request(app)
+      .post('/api/consent/grant')
+      .set('Authorization', `Bearer ${candidateToken}`)
+      .send({
+        offerId: targetOffer!.id,
+        hrEmail: 'arjun.k@zohocorp.com',
+        disclosureLevel: 'BRACKET_PROOF',
+        thresholdAmount: 2500000,
+        expiresAt: new Date(Date.now() + 86400_000).toISOString(),
+      });
+
+    expect(grantRes.status).toBe(201);
+    const bracketGrantId = grantRes.body.consentGrant.id as string;
+
+    const hrRes = await request(app)
+      .get('/api/hr/candidate-check?email=rohan.sharma@gmail.com')
+      .set('Authorization', `Bearer ${hrZohoToken}`);
+
+    expect(hrRes.status).toBe(200);
+    const offer = (hrRes.body.offers as Array<Record<string, unknown>>).find(
+      (o) => o.offerCode === 'OT-2026-8841',
+    );
+    expect(offer?.disclosureLevel).toBe('BRACKET_PROOF');
+    expect(offer?.companyName).toBe('[REDACTED]');
+    expect(offer?.compensationRedacted).toBe(true);
+    expect(offer?.thresholdVerified).toBe(true);
+    expect(offer?.provenMinimumCtc).toBe(2500000);
+    expect(offer?.ctcTotal).toBeUndefined();
+    expect(offer?.fixedPay).toBeUndefined();
+    expect(offer?.variablePay).toBeUndefined();
+    expect(offer?.cryptographicProofHash).toMatch(/^[a-f0-9]{64}$/);
+
+    await request(app)
+      .delete(`/api/consent/${bracketGrantId}`)
+      .set('Authorization', `Bearer ${candidateToken}`);
+  });
+
+  it('Test 10 (Offer Passport HMAC Signature): GET /api/offers/:id/passport returns valid tamper-proof signature', async () => {
+    const targetOffer = await prisma.offer.findUnique({
+      where: { offerCode: 'OT-2026-8841' },
+      select: { id: true },
+    });
+    expect(targetOffer).not.toBeNull();
+
+    const res = await request(app)
+      .get(`/api/offers/${targetOffer!.id}/passport`)
+      .set('Authorization', `Bearer ${candidateToken}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.cryptographicSignature).toMatch(/^[a-f0-9]{64}$/);
+    expect(res.body.verificationUrl).toContain('OT-2026-8841');
+
+    const subject = res.body.verifiableCredential.credentialSubject as Record<string, unknown>;
+    expect(verifyOfferSignature(subject, res.body.cryptographicSignature as string)).toBe(true);
+    expect(
+      verifyOfferSignature(
+        { ...subject, forensicScore: 10 },
+        res.body.cryptographicSignature as string,
+      ),
+    ).toBe(false);
   });
 });

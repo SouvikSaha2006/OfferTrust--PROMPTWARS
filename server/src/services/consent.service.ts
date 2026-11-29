@@ -1,13 +1,20 @@
 import { prisma } from '../config/prisma.js';
 import { AppError } from '../utils/errors.js';
 import { recordAuditLog } from './audit.service.js';
+import {
+  buildSelectiveDisclosureOffer,
+  type DisclosureLevel,
+  type SelectiveDisclosureOfferView,
+} from './disclosure.service.js';
 
 export interface GrantConsentInput {
   offerId: string;
   candidateId: string;
   candidateEmail: string;
   hrEmail: string;
-  canViewCompensation: boolean;
+  canViewCompensation?: boolean;
+  disclosureLevel?: DisclosureLevel;
+  thresholdAmount?: number;
   expiresAt: Date;
 }
 
@@ -29,6 +36,18 @@ export async function grantConsent(input: GrantConsentInput) {
     throw new AppError('Consent expiration must be in the future', 400, 'INVALID_EXPIRY');
   }
 
+  const effectiveLevel: DisclosureLevel =
+    input.disclosureLevel ?? (input.canViewCompensation ? 'FULL_BREAKDOWN' : 'EXISTENCE_ONLY');
+
+  if (effectiveLevel === 'BRACKET_PROOF' && (!input.thresholdAmount || input.thresholdAmount <= 0)) {
+    throw new AppError(
+      'A positive thresholdAmount is required for BRACKET_PROOF disclosure',
+      400,
+      'MISSING_THRESHOLD_AMOUNT',
+    );
+  }
+
+  const canViewComp = effectiveLevel === 'FULL_BREAKDOWN';
   const normalizedHrEmail = input.hrEmail.trim().toLowerCase();
 
   return prisma.$transaction(async (tx) => {
@@ -37,7 +56,9 @@ export async function grantConsent(input: GrantConsentInput) {
         offerId: offer.id,
         candidateId: input.candidateId,
         hrEmail: normalizedHrEmail,
-        canViewCompensation: input.canViewCompensation,
+        canViewCompensation: canViewComp,
+        disclosureLevel: effectiveLevel,
+        thresholdAmount: effectiveLevel === 'BRACKET_PROOF' ? input.thresholdAmount! : null,
         expiresAt: input.expiresAt,
         revoked: false,
       },
@@ -49,7 +70,7 @@ export async function grantConsent(input: GrantConsentInput) {
         action: 'CONSENT_GRANTED',
         entityType: 'CONSENT_GRANT',
         entityId: grant.id,
-        details: `Granted consent on ${offer.offerCode} to ${normalizedHrEmail} (canViewCompensation=${input.canViewCompensation})`,
+        details: `Granted ${effectiveLevel} consent on ${offer.offerCode} to ${normalizedHrEmail}`,
       },
       tx,
     );
@@ -96,26 +117,10 @@ export async function revokeConsent(params: {
   });
 }
 
-export interface RedactedOfferView {
-  id: string;
-  offerCode: string;
-  companyName: string;
-  roleTitle: string;
-  currency: string;
-  joiningDate: Date;
-  verificationStatus: string;
-  candidateStatus: string;
-  forensicScore: number;
-  compensationRedacted: boolean;
-  ctcTotal?: number;
-  fixedPay?: number;
-  variablePay?: number;
-}
-
 export async function checkCandidateOffersForHr(params: {
   candidateEmail: string;
   requestingHrEmail: string;
-}): Promise<{ candidateEmail: string; offers: RedactedOfferView[] }> {
+}): Promise<{ candidateEmail: string; offers: SelectiveDisclosureOfferView[] }> {
   const normalizedCandidateEmail = params.candidateEmail.trim().toLowerCase();
   const normalizedHrEmail = params.requestingHrEmail.trim().toLowerCase();
   const now = new Date();
@@ -148,32 +153,9 @@ export async function checkCandidateOffersForHr(params: {
     details: `HR queried active verified offers for ${normalizedCandidateEmail} (${offers.length} found)`,
   });
 
-  const formatted: RedactedOfferView[] = offers.map((offer) => {
-    const activeConsent = offer.consentGrants[0];
-    const canViewComp =
-      offer.shareCompensationDefault || (activeConsent?.canViewCompensation ?? false);
-
-    const base: RedactedOfferView = {
-      id: offer.id,
-      offerCode: offer.offerCode,
-      companyName: offer.companyName,
-      roleTitle: offer.roleTitle,
-      currency: offer.currency,
-      joiningDate: offer.joiningDate,
-      verificationStatus: offer.verificationStatus,
-      candidateStatus: offer.candidateStatus,
-      forensicScore: offer.forensicScore,
-      compensationRedacted: !canViewComp,
-    };
-
-    if (canViewComp) {
-      base.ctcTotal = offer.ctcTotal;
-      base.fixedPay = offer.fixedPay;
-      base.variablePay = offer.variablePay;
-    }
-
-    return base;
-  });
+  const formatted: SelectiveDisclosureOfferView[] = offers.map((offer) =>
+    buildSelectiveDisclosureOffer(offer, offer.consentGrants[0], normalizedHrEmail),
+  );
 
   return {
     candidateEmail: normalizedCandidateEmail,

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Check, Lock, Search, Send, Unlock, X } from 'lucide-react';
+import { Check, Lock, Search, Send, ShieldCheck, Unlock, X } from 'lucide-react';
 import { api } from '../lib/api';
 import type { AuthUser, HrCandidateOfferView, OfferRecord } from '../types/offertrust';
 import { StatusBadge } from './StatusBadge';
@@ -176,24 +176,41 @@ export function HrPortal({ token, user, onAnnounce }: HrPortalProps) {
                   <p className="text-xs text-slate-600">{offer.companyName}</p>
 
                   <div className="mt-3 rounded-lg border border-slate-200 bg-white p-3">
-                    {offer.compensationRedacted ? (
-                      <div className="flex items-center gap-2 text-xs font-semibold text-amber-800">
-                        <Lock className="h-4 w-4 text-amber-600" aria-hidden="true" />
-                        [REDACTED — Request Candidate Consent]
-                      </div>
-                    ) : (
+                    {offer.disclosureLevel === 'FULL_BREAKDOWN' && !offer.compensationRedacted ? (
                       <div className="space-y-1 text-xs">
-                        <div className="flex items-center gap-1.5 font-semibold text-emerald-700">
+                        <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 font-semibold text-emerald-800 border border-emerald-200">
                           <Unlock className="h-3.5 w-3.5" aria-hidden="true" />
-                          Consent Granted — Compensation Unlocked
+                          Full Breakdown Unlocked
                         </div>
-                        <p className="text-slate-800">
+                        <p className="pt-1 text-slate-800">
                           Total: <strong>{offer.currency} {offer.ctcTotal?.toLocaleString()}</strong>{' '}
                           (Fixed: {offer.fixedPay?.toLocaleString()} / Var:{' '}
                           {offer.variablePay?.toLocaleString()})
                         </p>
                       </div>
+                    ) : offer.disclosureLevel === 'BRACKET_PROOF' ? (
+                      <div className="space-y-1 text-xs">
+                        <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 font-semibold text-emerald-800 border border-emerald-200">
+                          <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                          {offer.thresholdVerified && offer.provenMinimumCtc
+                            ? `Cryptographic Bracket Proof: Verified ≥ ₹${offer.provenMinimumCtc.toLocaleString()}`
+                            : 'Cryptographic Bracket Proof: Below Threshold'}
+                        </div>
+                        <p className="pt-1 text-slate-600">
+                          Exact CTC &amp; employer identity remain zero-knowledge redacted.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="space-y-1 text-xs">
+                        <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-0.5 font-semibold text-indigo-800 border border-indigo-200">
+                          <Lock className="h-3.5 w-3.5 text-indigo-600" aria-hidden="true" />
+                          Existence Proof Only — [REDACTED — Request Candidate Consent]
+                        </div>
+                      </div>
                     )}
+                    <p className="mt-2 truncate font-mono text-[11px] text-slate-500">
+                      Proof HMAC: {offer.cryptographicProofHash.slice(0, 20)}…
+                    </p>
                   </div>
                 </div>
               ))

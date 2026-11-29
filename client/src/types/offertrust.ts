@@ -11,12 +11,16 @@ export interface AuthUser {
   isBlacklisted?: boolean;
 }
 
+export type DisclosureLevel = 'EXISTENCE_ONLY' | 'BRACKET_PROOF' | 'FULL_BREAKDOWN';
+
 export interface ConsentGrant {
   id: string;
   offerId: string;
   candidateId: string;
   hrEmail: string;
   canViewCompensation: boolean;
+  disclosureLevel: DisclosureLevel;
+  thresholdAmount?: number | null;
   expiresAt: string;
   revoked: boolean;
   createdAt: string;
@@ -48,6 +52,7 @@ export interface OfferRecord {
 export interface HrCandidateOfferView {
   id: string;
   offerCode: string;
+  verifiedOfferExists: boolean;
   companyName: string;
   roleTitle: string;
   currency: string;
@@ -55,10 +60,33 @@ export interface HrCandidateOfferView {
   verificationStatus: string;
   candidateStatus: string;
   forensicScore: number;
+  disclosureLevel: DisclosureLevel;
   compensationRedacted: boolean;
+  thresholdVerified?: boolean;
+  provenMinimumCtc?: number | null;
   ctcTotal?: number;
   fixedPay?: number;
   variablePay?: number;
+  cryptographicProofHash: string;
+}
+
+export interface VerifiableOfferPassport {
+  verifiableCredential: {
+    '@context': string[];
+    type: string[];
+    issuer: string;
+    issuanceDate: string;
+    credentialSubject: {
+      offerCode: string;
+      companyName: string;
+      roleTitle: string;
+      verificationStatus: string;
+      forensicScore: number;
+      documentSha256: string;
+    };
+  };
+  verificationUrl: string;
+  cryptographicSignature: string;
 }
 
 export interface PublicVerificationResult {

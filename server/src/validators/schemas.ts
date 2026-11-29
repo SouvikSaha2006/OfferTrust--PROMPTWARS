@@ -51,7 +51,11 @@ export const updateOfferStatusSchema = z.object({
 export const grantConsentSchema = z.object({
   offerId: z.string().min(1),
   hrEmail: z.string().email(),
-  canViewCompensation: z.boolean().default(false),
+  canViewCompensation: z.boolean().optional(),
+  disclosureLevel: z
+    .enum(['EXISTENCE_ONLY', 'BRACKET_PROOF', 'FULL_BREAKDOWN'])
+    .optional(),
+  thresholdAmount: z.coerce.number().positive().optional(),
   expiresAt: z.coerce.date(),
 });
 

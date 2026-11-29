@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import type { z } from 'zod';
+import { getSignedOfferPassport } from '../services/disclosure.service.js';
 import {
   issueVerifiedOffer,
   listOffersForActor,
@@ -130,6 +131,30 @@ export async function listMyOffers(
       role: req.user.role,
     });
     res.status(200).json({ offers });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function getOfferPassport(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    if (!req.user) {
+      throw new AppError('Authentication required', 401, 'UNAUTHORIZED');
+    }
+    const offerId = req.params.id;
+    if (typeof offerId !== 'string' || !offerId) {
+      throw new AppError('Offer ID is required', 400, 'MISSING_OFFER_ID');
+    }
+    const passport = await getSignedOfferPassport({
+      offerId,
+      actorUserId: req.user.userId,
+      actorRole: req.user.role,
+    });
+    res.status(200).json(passport);
   } catch (err) {
     next(err);
   }

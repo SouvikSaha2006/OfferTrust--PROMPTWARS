@@ -63,6 +63,8 @@ model ConsentGrant {
   candidateId         String
   hrEmail             String
   canViewCompensation Boolean  @default(false)
+  disclosureLevel     String   @default("EXISTENCE_ONLY") // "EXISTENCE_ONLY" | "BRACKET_PROOF" | "FULL_BREAKDOWN"
+  thresholdAmount     Float?
   expiresAt           DateTime
   revoked             Boolean  @default(false)
   createdAt           DateTime @default(now())
