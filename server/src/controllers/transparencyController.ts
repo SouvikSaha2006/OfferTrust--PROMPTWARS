@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import {
   getCompensationBenchmarks,
+  getVerificationAndAuditLedger,
   verifyOfferPublicly,
 } from '../services/transparency.service.js';
 import { AppError } from '../utils/errors.js';
@@ -33,6 +34,20 @@ export async function publicVerifyOffer(
     }
     const verification = await verifyOfferPublicly(offerCode);
     res.status(200).json(verification);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function getAuditLedger(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const search = typeof req.query.search === 'string' ? req.query.search : undefined;
+    const ledger = await getVerificationAndAuditLedger(search);
+    res.status(200).json(ledger);
   } catch (err) {
     next(err);
   }

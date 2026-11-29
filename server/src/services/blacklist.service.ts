@@ -197,3 +197,27 @@ export async function submitBlacklistAppeal(params: {
     };
   });
 }
+
+export async function listBlacklistEntries() {
+  return prisma.blacklistEntry.findMany({
+    include: {
+      fraudReport: {
+        select: {
+          id: true,
+          category: true,
+          status: true,
+          adminDecisionReason: true,
+          appealText: true,
+          appealStatus: true,
+        },
+      },
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+}
+
+export async function listFraudReports() {
+  return prisma.fraudReport.findMany({
+    orderBy: { createdAt: 'desc' },
+  });
+}

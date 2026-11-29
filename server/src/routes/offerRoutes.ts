@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   issueOffer,
+  listMyOffers,
   updateOfferStatus,
   uploadOffer,
   verifyOffer,
@@ -17,6 +18,8 @@ import {
 } from '../validators/schemas.js';
 
 export const offerRouter = Router();
+
+offerRouter.get('/my', authenticate, listMyOffers);
 
 offerRouter.post(
   '/upload',

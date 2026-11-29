@@ -285,3 +285,42 @@ export async function updateCandidateOfferStatus(params: {
     return updated;
   });
 }
+
+export async function listOffersForActor(params: {
+  userId: string;
+  email: string;
+  role: UserRole;
+}) {
+  if (params.role === 'CANDIDATE') {
+    return prisma.offer.findMany({
+      where: { candidateId: params.userId },
+      include: {
+        consentGrants: {
+          orderBy: { createdAt: 'desc' },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  if (params.role === 'HR') {
+    const hrUser = await prisma.user.findUnique({
+      where: { id: params.userId },
+      select: { companyName: true },
+    });
+    return prisma.offer.findMany({
+      where: {
+        OR: [
+          { hrEmail: params.email.toLowerCase() },
+          ...(hrUser?.companyName ? [{ companyName: hrUser.companyName }] : []),
+          { verificationStatus: 'PENDING_VERIFICATION' },
+        ],
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  return prisma.offer.findMany({
+    orderBy: { createdAt: 'desc' },
+  });
+}

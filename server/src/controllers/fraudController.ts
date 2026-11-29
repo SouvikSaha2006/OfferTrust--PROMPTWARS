@@ -2,6 +2,8 @@ import type { NextFunction, Request, Response } from 'express';
 import type { z } from 'zod';
 import {
   adjudicateFraudReport,
+  listBlacklistEntries,
+  listFraudReports,
   submitBlacklistAppeal,
   submitFraudReport,
 } from '../services/blacklist.service.js';
@@ -86,6 +88,32 @@ export async function appealBlacklist(
       appealText: body.appealText,
     });
     res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function getBlacklist(
+  _req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const entries = await listBlacklistEntries();
+    res.status(200).json({ entries });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function getFraudReports(
+  _req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const reports = await listFraudReports();
+    res.status(200).json({ reports });
   } catch (err) {
     next(err);
   }

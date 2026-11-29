@@ -9,6 +9,8 @@ export interface BenchmarkEntry {
   minCtc: number;
   medianCtc: number;
   avgCtc: number;
+  avgFixedPay: number;
+  avgVariablePay: number;
   maxCtc: number;
 }
 
@@ -39,22 +41,38 @@ export async function getCompensationBenchmarks(filters?: {
       roleTitle: true,
       currency: true,
       ctcTotal: true,
+      fixedPay: true,
+      variablePay: true,
     },
   });
 
-  const groups = new Map<string, { companyName: string; roleTitle: string; currency: string; values: number[] }>();
+  const groups = new Map<
+    string,
+    {
+      companyName: string;
+      roleTitle: string;
+      currency: string;
+      values: number[];
+      fixedValues: number[];
+      variableValues: number[];
+    }
+  >();
 
   for (const offer of verifiedOffers) {
     const key = `${offer.companyName}::${offer.roleTitle}::${offer.currency}`;
     const existing = groups.get(key);
     if (existing) {
       existing.values.push(offer.ctcTotal);
+      existing.fixedValues.push(offer.fixedPay);
+      existing.variableValues.push(offer.variablePay);
     } else {
       groups.set(key, {
         companyName: offer.companyName,
         roleTitle: offer.roleTitle,
         currency: offer.currency,
         values: [offer.ctcTotal],
+        fixedValues: [offer.fixedPay],
+        variableValues: [offer.variablePay],
       });
     }
   }
@@ -63,6 +81,8 @@ export async function getCompensationBenchmarks(filters?: {
   for (const group of groups.values()) {
     const sorted = [...group.values].sort((a, b) => a - b);
     const sum = sorted.reduce((acc, val) => acc + val, 0);
+    const fixedSum = group.fixedValues.reduce((acc, val) => acc + val, 0);
+    const varSum = group.variableValues.reduce((acc, val) => acc + val, 0);
     benchmarks.push({
       companyName: group.companyName,
       roleTitle: group.roleTitle,
@@ -71,6 +91,8 @@ export async function getCompensationBenchmarks(filters?: {
       minCtc: sorted[0] ?? 0,
       medianCtc: computeMedian(sorted),
       avgCtc: Math.round((sum / sorted.length) * 100) / 100,
+      avgFixedPay: Math.round((fixedSum / sorted.length) * 100) / 100,
+      avgVariablePay: Math.round((varSum / sorted.length) * 100) / 100,
       maxCtc: sorted[sorted.length - 1] ?? 0,
     });
   }
@@ -144,4 +166,41 @@ export async function verifyOfferPublicly(offerCode: string): Promise<PublicOffe
     auditChainHash: latestAudit?.chainHash ?? null,
     issuedAt: offer.createdAt,
   };
+}
+
+export async function getVerificationAndAuditLedger(search?: string) {
+  const query = search?.trim();
+  const [offers, auditLogs] = await Promise.all([
+    prisma.offer.findMany({
+      where: query
+        ? {
+            OR: [
+              { offerCode: { contains: query } },
+              { companyName: { contains: query } },
+              { roleTitle: { contains: query } },
+            ],
+          }
+        : undefined,
+      select: {
+        id: true,
+        offerCode: true,
+        companyName: true,
+        roleTitle: true,
+        verificationStatus: true,
+        candidateStatus: true,
+        documentSha256: true,
+        forensicScore: true,
+        forensicFlags: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+    }),
+    prisma.auditLog.findMany({
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 30,
+    }),
+  ]);
+
+  return { offers, auditLogs };
 }

@@ -26,6 +26,11 @@ jobs:
       - name: Generate Prisma client
         run: npx prisma generate --schema=server/prisma/schema.prisma
 
+      - name: Push Prisma schema to SQLite
+        env:
+          DATABASE_URL: file:./dev.db
+        run: npm run db:push
+
       - name: Run typecheck
         run: npm run typecheck
 
@@ -33,4 +38,6 @@ jobs:
         run: npm run lint
 
       - name: Run tests
+        env:
+          DATABASE_URL: file:./dev.db
         run: npm test

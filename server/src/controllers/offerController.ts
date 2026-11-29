@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 import type { z } from 'zod';
 import {
   issueVerifiedOffer,
+  listOffersForActor,
   updateCandidateOfferStatus,
   uploadCandidateOffer,
   verifyOrRejectOffer,
@@ -109,6 +110,26 @@ export async function updateOfferStatus(
       status: body.status,
     });
     res.status(200).json({ offer });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function listMyOffers(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    if (!req.user) {
+      throw new AppError('Authentication required', 401, 'UNAUTHORIZED');
+    }
+    const offers = await listOffersForActor({
+      userId: req.user.userId,
+      email: req.user.email,
+      role: req.user.role,
+    });
+    res.status(200).json({ offers });
   } catch (err) {
     next(err);
   }
