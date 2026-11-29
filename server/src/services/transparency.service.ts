@@ -1,4 +1,6 @@
 import { prisma } from '../config/prisma.js';
+import { normalizePagination, type PaginationQuery } from '../types/index.js';
+import { transparencyCache } from '../utils/cache.js';
 import { AppError } from '../utils/errors.js';
 
 export interface BenchmarkEntry {
@@ -30,6 +32,12 @@ export async function getCompensationBenchmarks(filters?: {
   companyName?: string;
   roleTitle?: string;
 }): Promise<BenchmarkEntry[]> {
+  const cacheKey = `benchmarks:${filters?.companyName ?? '*'}:${filters?.roleTitle ?? '*'}`;
+  const cached = transparencyCache.get<BenchmarkEntry[]>(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
   const verifiedOffers = await prisma.offer.findMany({
     where: {
       verificationStatus: 'VERIFIED',
@@ -97,7 +105,9 @@ export async function getCompensationBenchmarks(filters?: {
     });
   }
 
-  return benchmarks.sort((a, b) => b.sampleSize - a.sampleSize);
+  const result = benchmarks.sort((a, b) => b.sampleSize - a.sampleSize);
+  transparencyCache.set(cacheKey, result);
+  return result;
 }
 
 export interface PublicOfferVerification {
@@ -114,8 +124,15 @@ export interface PublicOfferVerification {
 }
 
 export async function verifyOfferPublicly(offerCode: string): Promise<PublicOfferVerification> {
+  const normalizedCode = offerCode.trim().toUpperCase();
+  const cacheKey = `public-verify:${normalizedCode}`;
+  const cached = transparencyCache.get<PublicOfferVerification>(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
   const offer = await prisma.offer.findUnique({
-    where: { offerCode: offerCode.trim().toUpperCase() },
+    where: { offerCode: normalizedCode },
     select: {
       id: true,
       offerCode: true,
@@ -154,7 +171,7 @@ export async function verifyOfferPublicly(offerCode: string): Promise<PublicOffe
     authenticityBadge = 'EXPIRED';
   }
 
-  return {
+  const result: PublicOfferVerification = {
     offerCode: offer.offerCode,
     authenticityBadge,
     verificationStatus: offer.verificationStatus,
@@ -166,21 +183,31 @@ export async function verifyOfferPublicly(offerCode: string): Promise<PublicOffe
     auditChainHash: latestAudit?.chainHash ?? null,
     issuedAt: offer.createdAt,
   };
+
+  transparencyCache.set(cacheKey, result);
+  return result;
 }
 
-export async function getVerificationAndAuditLedger(search?: string) {
+export async function getVerificationAndAuditLedger(
+  search?: string,
+  paginationQuery?: PaginationQuery,
+) {
   const query = search?.trim();
-  const [offers, auditLogs] = await Promise.all([
+  const { page, limit, skip, take } = normalizePagination(paginationQuery);
+
+  const whereOffer = query
+    ? {
+        OR: [
+          { offerCode: { contains: query } },
+          { companyName: { contains: query } },
+          { roleTitle: { contains: query } },
+        ],
+      }
+    : undefined;
+
+  const [offers, totalOffers, auditLogs, totalAuditLogs] = await Promise.all([
     prisma.offer.findMany({
-      where: query
-        ? {
-            OR: [
-              { offerCode: { contains: query } },
-              { companyName: { contains: query } },
-              { roleTitle: { contains: query } },
-            ],
-          }
-        : undefined,
+      where: whereOffer,
       select: {
         id: true,
         offerCode: true,
@@ -194,13 +221,36 @@ export async function getVerificationAndAuditLedger(search?: string) {
         createdAt: true,
       },
       orderBy: { createdAt: 'desc' },
-      take: 30,
+      skip,
+      take,
     }),
+    prisma.offer.count({ where: whereOffer }),
     prisma.auditLog.findMany({
+      select: {
+        id: true,
+        actorEmail: true,
+        action: true,
+        entityType: true,
+        entityId: true,
+        details: true,
+        chainHash: true,
+        createdAt: true,
+      },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: 30,
+      skip,
+      take,
     }),
+    prisma.auditLog.count(),
   ]);
 
-  return { offers, auditLogs };
+  return {
+    offers,
+    auditLogs,
+    pagination: {
+      page,
+      limit,
+      totalOffers,
+      totalAuditLogs,
+    },
+  };
 }

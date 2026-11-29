@@ -53,6 +53,7 @@ model Offer {
   fraudReports             FraudReport[]
 
   @@index([candidateEmail, companyName])
+  @@index([verificationStatus, companyName])
   @@index([candidateId])
   @@index([hrEmail])
 }

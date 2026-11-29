@@ -94,12 +94,14 @@ export async function appealBlacklist(
 }
 
 export async function getBlacklist(
-  _req: Request,
+  req: Request,
   res: Response,
   next: NextFunction,
 ): Promise<void> {
   try {
-    const entries = await listBlacklistEntries();
+    const page = typeof req.query.page === 'string' ? Number(req.query.page) : undefined;
+    const limit = typeof req.query.limit === 'string' ? Number(req.query.limit) : undefined;
+    const entries = await listBlacklistEntries({ page, limit });
     res.status(200).json({ entries });
   } catch (err) {
     next(err);
@@ -107,12 +109,14 @@ export async function getBlacklist(
 }
 
 export async function getFraudReports(
-  _req: Request,
+  req: Request,
   res: Response,
   next: NextFunction,
 ): Promise<void> {
   try {
-    const reports = await listFraudReports();
+    const page = typeof req.query.page === 'string' ? Number(req.query.page) : undefined;
+    const limit = typeof req.query.limit === 'string' ? Number(req.query.limit) : undefined;
+    const reports = await listFraudReports({ page, limit });
     res.status(200).json({ reports });
   } catch (err) {
     next(err);

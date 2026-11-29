@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Check, Lock, Search, Send, ShieldCheck, Unlock, X } from 'lucide-react';
-import { api } from '../lib/api';
-import type { AuthUser, HrCandidateOfferView, OfferRecord } from '../types/offertrust';
+import { DEFAULT_CURRENCY } from '../constants/offerTrust';
+import { api } from '../services/api';
+import type { AuthUser, HrCandidateOfferView, OfferRecord } from '../types';
 import { StatusBadge } from './StatusBadge';
 
 interface HrPortalProps {
@@ -61,7 +62,7 @@ export function HrPortal({ token, user, onAnnounce }: HrPortalProps) {
         ctcTotal: Number(ctcTotal),
         fixedPay: Number(fixedPay),
         variablePay: Number(variablePay),
-        currency: 'INR',
+        currency: DEFAULT_CURRENCY,
         joiningDate,
       });
       onAnnounce(`Issued verified offer ${res.offer.offerCode} to ${res.offer.candidateEmail}.`);
@@ -144,6 +145,7 @@ export function HrPortal({ token, user, onAnnounce }: HrPortalProps) {
           <button
             type="submit"
             disabled={checking}
+            aria-busy={checking}
             className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
           >
             <Search className="h-4 w-4" aria-hidden="true" />
@@ -325,6 +327,7 @@ export function HrPortal({ token, user, onAnnounce }: HrPortalProps) {
             <button
               type="submit"
               disabled={issuing}
+              aria-busy={issuing}
               className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
             >
               <Send className="h-4 w-4" aria-hidden="true" />

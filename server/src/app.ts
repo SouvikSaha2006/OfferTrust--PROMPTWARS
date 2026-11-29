@@ -1,3 +1,4 @@
+import compression from 'compression';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
@@ -9,6 +10,7 @@ import { apiRouter } from './routes/index.js';
 export function createApp() {
   const app = express();
 
+  app.use(compression());
   app.use(helmet());
 
   const allowedOrigins = env.CLIENT_URL.split(',')

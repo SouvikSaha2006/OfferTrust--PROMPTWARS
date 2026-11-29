@@ -1,33 +1,37 @@
-import { useState, type FormEvent } from 'react';
+import { useCallback, useState, type FormEvent } from 'react';
 import { CheckCircle2, Search, ShieldAlert, ShieldCheck } from 'lucide-react';
-import { api } from '../lib/api';
-import type { PublicVerificationResult } from '../types/offertrust';
+import { SAMPLE_OFFER_CODE } from '../constants/offerTrust';
+import { api } from '../services/api';
+import type { PublicVerificationResult } from '../types';
 import { StatusBadge } from './StatusBadge';
 
-export function PublicVerifierHero() {
-  const [offerCode, setOfferCode] = useState('OT-2026-8841');
+export function PublicVerifier() {
+  const [offerCode, setOfferCode] = useState(SAMPLE_OFFER_CODE);
   const [result, setResult] = useState<PublicVerificationResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  async function handleVerify(e: FormEvent) {
-    e.preventDefault();
-    if (!offerCode.trim()) {
-      setError('Please enter an Offer Code (e.g. OT-2026-8841).');
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await api.publicVerify(offerCode);
-      setResult(data);
-    } catch (err) {
-      setResult(null);
-      setError(err instanceof Error ? err.message : 'Unable to verify offer code.');
-    } finally {
-      setLoading(false);
-    }
-  }
+  const handleVerify = useCallback(
+    async (e: FormEvent) => {
+      e.preventDefault();
+      if (!offerCode.trim()) {
+        setError('Please enter an Offer Code (e.g. OT-2026-8841).');
+        return;
+      }
+      setLoading(true);
+      setError(null);
+      try {
+        const data = await api.publicVerify(offerCode);
+        setResult(data);
+      } catch (err) {
+        setResult(null);
+        setError(err instanceof Error ? err.message : 'Unable to verify offer code.');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [offerCode],
+  );
 
   return (
     <section
@@ -54,7 +58,10 @@ export function PublicVerifierHero() {
           className="w-full max-w-md rounded-xl border border-slate-700 bg-slate-800/80 p-4"
           noValidate
         >
-          <label htmlFor="public-offer-code" className="block text-xs font-semibold uppercase tracking-wider text-slate-300">
+          <label
+            htmlFor="public-offer-code"
+            className="block text-xs font-semibold uppercase tracking-wider text-slate-300"
+          >
             Public Offer Verifier Bar
           </label>
           <div className="mt-2 flex gap-2">
@@ -63,13 +70,14 @@ export function PublicVerifierHero() {
               type="text"
               value={offerCode}
               onChange={(e) => setOfferCode(e.target.value)}
-              placeholder="e.g. OT-2026-8841"
+              placeholder={`e.g. ${SAMPLE_OFFER_CODE}`}
               aria-describedby={error ? 'public-verifier-error' : undefined}
               className="flex-1 rounded-lg border border-slate-600 bg-slate-900 px-3 py-2 text-sm text-white placeholder-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             />
             <button
               type="submit"
               disabled={loading}
+              aria-busy={loading}
               className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
             >
               <Search className="h-4 w-4" aria-hidden="true" />

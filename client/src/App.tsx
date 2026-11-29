@@ -1,101 +1,76 @@
-import { useState } from 'react';
-import {
-  BarChart3,
-  Building2,
-  FileCheck2,
-  LogOut,
-  ShieldAlert,
-  ShieldCheck,
-  UserCheck,
-} from 'lucide-react';
-import { AuditLedger } from './components/AuditLedger';
-import { CandidatePortal } from './components/CandidatePortal';
-import { DemoAuthPanel } from './components/DemoAuthPanel';
-import { FraudBlacklistPortal } from './components/FraudBlacklistPortal';
-import { HrPortal } from './components/HrPortal';
-import { PublicVerifierHero } from './components/PublicVerifierHero';
-import { TransparencyDashboard } from './components/TransparencyDashboard';
-import type { AuthUser } from './types/offertrust';
+import { Suspense, lazy, useCallback, useState } from 'react';
+import { BarChart3, Building2, FileCheck2, ShieldAlert, UserCheck } from 'lucide-react';
+import { PORTAL_TAB_META } from './constants/offerTrust';
+import { AuthPortal } from './components/AuthPortal';
+import { Navbar } from './components/Navbar';
+import { PublicVerifier } from './components/PublicVerifier';
+import type { AuthUser, PortalTabId } from './types';
 
-type ModuleTab = 'candidate' | 'hr' | 'audit' | 'transparency' | 'fraud';
+const CandidatePortal = lazy(() =>
+  import('./components/CandidatePortal').then((m) => ({ default: m.CandidatePortal })),
+);
+const HrPortal = lazy(() =>
+  import('./components/HrPortal').then((m) => ({ default: m.HrPortal })),
+);
+const VerificationLedger = lazy(() =>
+  import('./components/VerificationLedger').then((m) => ({ default: m.VerificationLedger })),
+);
+const TransparencyDashboard = lazy(() =>
+  import('./components/TransparencyDashboard').then((m) => ({
+    default: m.TransparencyDashboard,
+  })),
+);
+const BlacklistPortal = lazy(() =>
+  import('./components/BlacklistPortal').then((m) => ({ default: m.BlacklistPortal })),
+);
 
-const TABS: Array<{ id: ModuleTab; label: string; icon: typeof UserCheck }> = [
-  { id: 'candidate', label: 'Candidate Portal', icon: UserCheck },
-  { id: 'hr', label: 'HR & Company Portal', icon: Building2 },
-  { id: 'audit', label: 'Verification & Audit Ledger', icon: FileCheck2 },
-  { id: 'transparency', label: 'Transparency & CTC', icon: BarChart3 },
-  { id: 'fraud', label: 'Blacklist & Fraud', icon: ShieldAlert },
-];
+const TAB_ICONS: Record<PortalTabId, typeof UserCheck> = {
+  candidate: UserCheck,
+  hr: Building2,
+  audit: FileCheck2,
+  transparency: BarChart3,
+  fraud: ShieldAlert,
+};
 
 export default function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [token, setToken] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<ModuleTab>('candidate');
+  const [activeTab, setActiveTab] = useState<PortalTabId>('candidate');
   const [announcement, setAnnouncement] = useState<string>('');
 
-  function handleLoginSuccess(loggedInUser: AuthUser, jwt: string, message: string) {
-    setUser(loggedInUser);
-    setToken(jwt);
-    setAnnouncement(message);
-    if (loggedInUser.role === 'CANDIDATE') {
-      setActiveTab('candidate');
-    } else if (loggedInUser.role === 'HR') {
-      setActiveTab('hr');
-    } else {
-      setActiveTab('fraud');
-    }
-  }
+  const handleLoginSuccess = useCallback(
+    (loggedInUser: AuthUser, jwt: string, message: string) => {
+      setUser(loggedInUser);
+      setToken(jwt);
+      setAnnouncement(message);
+      if (loggedInUser.role === 'CANDIDATE') {
+        setActiveTab('candidate');
+      } else if (loggedInUser.role === 'HR') {
+        setActiveTab('hr');
+      } else {
+        setActiveTab('fraud');
+      }
+    },
+    [],
+  );
 
-  function handleLogout() {
+  const handleLogout = useCallback(() => {
     setUser(null);
     setToken(null);
     setAnnouncement('Signed out of OfferTrust.');
-  }
+  }, []);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
-      {/* Executive Header */}
-      <header className="sticky top-0 z-30 border-b border-slate-800 bg-slate-900 text-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3.5 sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <ShieldCheck className="h-7 w-7 text-emerald-400" aria-hidden="true" />
-            <div>
-              <span className="text-lg font-bold tracking-tight">OfferTrust</span>
-              <span className="ml-2 hidden rounded bg-slate-800 px-2 py-0.5 text-[11px] font-semibold text-slate-300 sm:inline">
-                WCAG 2.1 AA
-              </span>
-            </div>
-          </div>
+    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-indigo-600 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
 
-          <div className="flex items-center gap-3">
-            {user ? (
-              <>
-                <div className="text-right text-xs">
-                  <p className="font-semibold text-white">{user.fullName}</p>
-                  <p className="text-slate-300">
-                    {user.role} {user.companyName ? `• ${user.companyName}` : ''}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  aria-label="Sign out and switch role"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
-                >
-                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-                  Switch Role
-                </button>
-              </>
-            ) : (
-              <span className="text-xs font-medium text-slate-300">
-                Public Mode — Sign in below for role portals
-              </span>
-            )}
-          </div>
-        </div>
-      </header>
+      <Navbar user={user} onLogout={handleLogout} />
 
-      {/* Live Status Announcements */}
       <div
         aria-live="polite"
         aria-atomic="true"
@@ -108,17 +83,19 @@ export default function App() {
         )}
       </div>
 
-      {/* Main Content */}
-      <main className="mx-auto w-full max-w-7xl flex-1 space-y-8 px-4 py-6 sm:px-6">
-        <PublicVerifierHero />
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-7xl flex-1 space-y-8 px-4 py-6 sm:px-6 focus:outline-none"
+      >
+        <PublicVerifier />
 
-        {!user && <DemoAuthPanel onLoginSuccess={handleLoginSuccess} />}
+        {!user && <AuthPortal onLoginSuccess={handleLoginSuccess} />}
 
-        {/* Tabbed Module Navigation */}
         <nav aria-label="OfferTrust Modules" className="border-b border-slate-200">
-          <div role="tablist" className="flex flex-wrap gap-1">
-            {TABS.map((tab) => {
-              const Icon = tab.icon;
+          <div role="tablist" aria-label="OfferTrust Portal Tabs" className="flex flex-wrap gap-1">
+            {PORTAL_TAB_META.map((tab) => {
+              const Icon = TAB_ICONS[tab.id];
               const isSelected = activeTab === tab.id;
               return (
                 <button
@@ -143,38 +120,49 @@ export default function App() {
           </div>
         </nav>
 
-        {/* Active Module Panel */}
         <div
           role="tabpanel"
           id={`panel-${activeTab}`}
           aria-labelledby={`tab-${activeTab}`}
           className="pb-12"
         >
-          {activeTab === 'candidate' &&
-            (user && token ? (
-              <CandidatePortal token={token} user={user} onAnnounce={setAnnouncement} />
-            ) : (
-              <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-700 shadow-sm">
-                Use the <strong>1-Click Demo Role Switcher</strong> above to sign in as a Candidate
-                and access the Offer Upload &amp; Consent Vault.
+          <Suspense
+            fallback={
+              <div
+                role="status"
+                aria-live="polite"
+                className="rounded-xl border border-slate-200 bg-white p-6 text-sm font-medium text-slate-600 shadow-sm"
+              >
+                Loading portal...
               </div>
-            ))}
+            }
+          >
+            {activeTab === 'candidate' &&
+              (user && token ? (
+                <CandidatePortal token={token} user={user} onAnnounce={setAnnouncement} />
+              ) : (
+                <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-700 shadow-sm">
+                  Use the <strong>1-Click Demo Role Login</strong> above to sign in as a Candidate
+                  and access the Offer Upload &amp; Consent Vault.
+                </div>
+              ))}
 
-          {activeTab === 'hr' &&
-            (user && token ? (
-              <HrPortal token={token} user={user} onAnnounce={setAnnouncement} />
-            ) : (
-              <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-700 shadow-sm">
-                Use the <strong>1-Click Demo Role Switcher</strong> above to sign in as Verified HR
-                and run Cross-Offer Checks.
-              </div>
-            ))}
+            {activeTab === 'hr' &&
+              (user && token ? (
+                <HrPortal token={token} user={user} onAnnounce={setAnnouncement} />
+              ) : (
+                <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-700 shadow-sm">
+                  Use the <strong>1-Click Demo Role Login</strong> above to sign in as Verified HR
+                  and run Cross-Offer Checks.
+                </div>
+              ))}
 
-          {activeTab === 'audit' && <AuditLedger />}
-          {activeTab === 'transparency' && <TransparencyDashboard />}
-          {activeTab === 'fraud' && (
-            <FraudBlacklistPortal token={token} user={user} onAnnounce={setAnnouncement} />
-          )}
+            {activeTab === 'audit' && <VerificationLedger />}
+            {activeTab === 'transparency' && <TransparencyDashboard />}
+            {activeTab === 'fraud' && (
+              <BlacklistPortal token={token} user={user} onAnnounce={setAnnouncement} />
+            )}
+          </Suspense>
         </div>
       </main>
     </div>

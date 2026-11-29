@@ -1,14 +1,16 @@
 import crypto from 'node:crypto';
 import { prisma } from '../config/prisma.js';
+import {
+  normalizePagination,
+  type FraudCategory,
+  type PaginationQuery,
+  type TargetType,
+} from '../types/index.js';
+import { transparencyCache } from '../utils/cache.js';
 import { AppError } from '../utils/errors.js';
 import { recordAuditLog } from './audit.service.js';
 
-export type TargetType = 'CANDIDATE' | 'HR' | 'COMPANY';
-export type FraudCategory =
-  | 'FAKE_LETTER'
-  | 'SALARY_INFLATION'
-  | 'IMPERSONATION'
-  | 'OFFER_SHOPPING_FRAUD';
+export type { FraudCategory, TargetType };
 
 export interface SubmitFraudReportInput {
   offerId?: string;
@@ -96,7 +98,7 @@ export async function adjudicateFraudReport(params: {
     throw new AppError('Admin decision reason is mandatory', 400, 'MISSING_DECISION_REASON');
   }
 
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const updatedReport = await tx.fraudReport.update({
       where: { id: report.id },
       data: {
@@ -154,6 +156,9 @@ export async function adjudicateFraudReport(params: {
       blacklistEntry,
     };
   });
+
+  transparencyCache.invalidateByPrefix('public-verify:');
+  return result;
 }
 
 export async function submitBlacklistAppeal(params: {
@@ -198,9 +203,19 @@ export async function submitBlacklistAppeal(params: {
   });
 }
 
-export async function listBlacklistEntries() {
+export async function listBlacklistEntries(pagination?: PaginationQuery) {
+  const { skip, take } = normalizePagination(pagination);
   return prisma.blacklistEntry.findMany({
-    include: {
+    select: {
+      id: true,
+      entityName: true,
+      entityIdentifier: true,
+      entityType: true,
+      reason: true,
+      evidenceHash: true,
+      fraudReportId: true,
+      isActive: true,
+      createdAt: true,
       fraudReport: {
         select: {
           id: true,
@@ -213,11 +228,31 @@ export async function listBlacklistEntries() {
       },
     },
     orderBy: { createdAt: 'desc' },
+    skip,
+    take,
   });
 }
 
-export async function listFraudReports() {
+export async function listFraudReports(pagination?: PaginationQuery) {
+  const { skip, take } = normalizePagination(pagination);
   return prisma.fraudReport.findMany({
+    select: {
+      id: true,
+      offerId: true,
+      targetIdentifier: true,
+      targetType: true,
+      reporterId: true,
+      category: true,
+      description: true,
+      evidenceHash: true,
+      status: true,
+      adminDecisionReason: true,
+      appealText: true,
+      appealStatus: true,
+      createdAt: true,
+    },
     orderBy: { createdAt: 'desc' },
+    skip,
+    take,
   });
 }

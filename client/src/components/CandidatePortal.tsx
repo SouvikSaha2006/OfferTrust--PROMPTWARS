@@ -1,12 +1,16 @@
-import { useCallback, useEffect, useState, type DragEvent, type FormEvent } from 'react';
-import { Award, Check, Copy, FileUp, KeyRound, QrCode, ShieldCheck, Trash2, X } from 'lucide-react';
-import { api } from '../lib/api';
+import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react';
+import { Award, FileUp, KeyRound, ShieldCheck, Trash2, X } from 'lucide-react';
+import { DEFAULT_CURRENCY, OFFER_LIFECYCLE_STATUSES } from '../constants/offerTrust';
+import { api } from '../services/api';
 import type {
   AuthUser,
   DisclosureLevel,
+  OfferLifecycleStatus,
   OfferRecord,
   VerifiableOfferPassport,
-} from '../types/offertrust';
+} from '../types';
+import { useModalA11y } from '../utils/useModalA11y';
+import { PassportModal } from './PassportModal';
 import { StatusBadge } from './StatusBadge';
 
 interface CandidatePortalProps {
@@ -49,6 +53,10 @@ export function CandidatePortal({ token, user, onAnnounce }: CandidatePortalProp
   // Verifiable Offer Passport modal state
   const [passport, setPassport] = useState<VerifiableOfferPassport | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+
+  const drawerRef = useRef<HTMLElement>(null);
+  const closeDrawer = useCallback(() => setDrawerOffer(null), []);
+  useModalA11y(drawerOffer !== null && passport === null, drawerRef, closeDrawer);
 
   const loadOffers = useCallback(async () => {
     setLoading(true);
@@ -98,7 +106,7 @@ export function CandidatePortal({ token, user, onAnnounce }: CandidatePortalProp
       formData.append('ctcTotal', ctcTotal);
       formData.append('fixedPay', fixedPay);
       formData.append('variablePay', variablePay);
-      formData.append('currency', 'INR');
+      formData.append('currency', DEFAULT_CURRENCY);
       formData.append('joiningDate', joiningDate);
       if (file) {
         formData.append('document', file);
@@ -360,6 +368,7 @@ export function CandidatePortal({ token, user, onAnnounce }: CandidatePortalProp
           <button
             type="submit"
             disabled={submitting}
+            aria-busy={submitting}
             className="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
           >
             {submitting ? 'Running Forensic Analysis…' : 'Submit Offer for Verification'}
@@ -462,16 +471,16 @@ export function CandidatePortal({ token, user, onAnnounce }: CandidatePortalProp
                       onChange={(e) =>
                         void handleStatusChange(
                           offer.id,
-                          e.target.value as OfferRecord['candidateStatus'],
+                          e.target.value as OfferLifecycleStatus,
                         )
                       }
                       className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
                     >
-                      <option value="OFFERED">OFFERED</option>
-                      <option value="ACCEPTED">ACCEPTED</option>
-                      <option value="DECLINED">DECLINED</option>
-                      <option value="WITHDRAWN">WITHDRAWN</option>
-                      <option value="JOINED">JOINED</option>
+                      {OFFER_LIFECYCLE_STATUSES.map((st) => (
+                        <option key={st} value={st}>
+                          {st}
+                        </option>
+                      ))}
                     </select>
                   </div>
 
@@ -506,6 +515,7 @@ export function CandidatePortal({ token, user, onAnnounce }: CandidatePortalProp
       {drawerOffer && (
         <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/50 backdrop-blur-sm">
           <aside
+            ref={drawerRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="consent-drawer-title"
@@ -661,84 +671,12 @@ export function CandidatePortal({ token, user, onAnnounce }: CandidatePortalProp
         </div>
       )}
 
-      {/* Verifiable Offer Passport Modal */}
-      {passport && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="passport-modal-title"
-            className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
-          >
-            <div className="flex items-start justify-between border-b border-slate-200 pb-4">
-              <div className="flex items-center gap-2">
-                <Award className="h-6 w-6 text-emerald-600" aria-hidden="true" />
-                <div>
-                  <h3 id="passport-modal-title" className="text-lg font-bold text-slate-900">
-                    Verifiable Offer Passport
-                  </h3>
-                  <p className="text-xs text-slate-600">
-                    W3C-Aligned Cryptographic Offer Credential
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPassport(null)}
-                aria-label="Close Offer Passport modal"
-                className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
-              >
-                <X className="h-5 w-5" aria-hidden="true" />
-              </button>
-            </div>
-
-            <div className="mt-5 flex flex-col items-center gap-4 rounded-xl bg-slate-900 p-5 text-white sm:flex-row">
-              <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl bg-white p-2 text-slate-900">
-                <QrCode className="h-16 w-16" aria-hidden="true" />
-              </div>
-              <div className="min-w-0 flex-1 space-y-1.5 text-xs">
-                <span className="inline-flex rounded-full bg-emerald-500/20 px-2.5 py-0.5 font-semibold text-emerald-300">
-                  VERIFIED CREDENTIAL
-                </span>
-                <p className="text-sm font-bold text-white">
-                  {passport.verifiableCredential.credentialSubject.companyName} —{' '}
-                  {passport.verifiableCredential.credentialSubject.roleTitle}
-                </p>
-                <p className="font-mono text-slate-300">
-                  Code: {passport.verifiableCredential.credentialSubject.offerCode} • Score:{' '}
-                  {passport.verifiableCredential.credentialSubject.forensicScore}/100
-                </p>
-                <p className="truncate font-mono text-[11px] text-indigo-300">
-                  HMAC-SHA256: {passport.cryptographicSignature.slice(0, 28)}…
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-              <span className="truncate font-mono text-xs text-slate-500 max-w-[260px]">
-                {passport.verificationUrl}
-              </span>
-              <button
-                type="button"
-                onClick={() => void handleCopyPassportLink()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
-              >
-                {copiedLink ? (
-                  <>
-                    <Check className="h-4 w-4" aria-hidden="true" />
-                    Copied!
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-4 w-4" aria-hidden="true" />
-                    Copy Verification Link
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <PassportModal
+        passport={passport}
+        copiedLink={copiedLink}
+        onCopyLink={() => void handleCopyPassportLink()}
+        onClose={() => setPassport(null)}
+      />
     </div>
   );
 }

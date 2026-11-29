@@ -1,120 +1,108 @@
-import { useState, type FormEvent } from 'react';
+import { useCallback, useState, type FormEvent } from 'react';
 import { Building2, LogIn, Shield, UserCheck, UserPlus } from 'lucide-react';
-import { api } from '../lib/api';
-import type { AuthUser } from '../types/offertrust';
+import { DEFAULT_DEMO_PASSWORD, DEMO_PERSONAS } from '../constants/offerTrust';
+import { api } from '../services/api';
+import type { AuthUser } from '../types';
 
-interface DemoAuthPanelProps {
+interface AuthPortalProps {
   onLoginSuccess: (user: AuthUser, token: string, message: string) => void;
 }
 
-const DEMO_PERSONAS = [
-  {
-    label: 'Candidate',
-    displayName: 'Rohan Sharma',
-    subtitle: 'View offers, upload PDF, manage consent passes',
-    email: 'rohan.sharma@gmail.com',
-    icon: UserCheck,
-    badge: 'bg-indigo-50 text-indigo-800 border-indigo-200',
-  },
-  {
-    label: 'Verified HR',
-    displayName: 'Priya Nair @ Razorpay',
-    subtitle: 'Issue official offers, verify pending letters, run candidate check',
-    email: 'priya.nair@razorpay.com',
-    icon: Building2,
-    badge: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-  },
-  {
-    label: 'Placement Admin',
-    displayName: 'Siddharth Menon',
-    subtitle: 'Adjudicate fraud reports, manage blacklist & appeals, view audit trail',
-    email: 'admin@offertrust.io',
-    icon: Shield,
-    badge: 'bg-amber-50 text-amber-800 border-amber-200',
-  },
-] as const;
-
 type AuthMode = 'signin' | 'register';
 
-export function DemoAuthPanel({ onLoginSuccess }: DemoAuthPanelProps) {
-  const [authMode, setAuthMode] = useState<AuthMode>('signin');
+const PERSONA_ICONS = {
+  Candidate: UserCheck,
+  'Verified HR': Building2,
+  'Placement Admin': Shield,
+} as const;
 
-  // Sign In state
+export function AuthPortal({ onLoginSuccess }: AuthPortalProps) {
+  const [authMode, setAuthMode] = useState<AuthMode>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-
-  // Create Account state
   const [regFullName, setRegFullName] = useState('');
   const [regEmail, setRegEmail] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [regRole, setRegRole] = useState<'CANDIDATE' | 'HR'>('CANDIDATE');
   const [regCompanyName, setRegCompanyName] = useState('');
-
   const [loadingAction, setLoadingAction] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function performLogin(targetEmail: string, targetPassword: string) {
-    setLoadingAction(targetEmail);
-    setError(null);
-    try {
-      const res = await api.login(targetEmail, targetPassword);
-      onLoginSuccess(res.user, res.token, `Signed in as ${res.user.fullName} (${res.user.role}).`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Authentication failed.');
-    } finally {
-      setLoadingAction(null);
-    }
-  }
+  const performLogin = useCallback(
+    async (targetEmail: string, targetPassword: string) => {
+      setLoadingAction(targetEmail);
+      setError(null);
+      try {
+        const res = await api.login(targetEmail, targetPassword);
+        onLoginSuccess(
+          res.user,
+          res.token,
+          `Signed in as ${res.user.fullName} (${res.user.role}).`,
+        );
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Authentication failed.');
+      } finally {
+        setLoadingAction(null);
+      }
+    },
+    [onLoginSuccess],
+  );
 
-  function handleSignInSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (!email.trim() || !password) {
-      setError('Email and password are required.');
-      return;
-    }
-    void performLogin(email, password);
-  }
+  const handleSignInSubmit = useCallback(
+    (e: FormEvent) => {
+      e.preventDefault();
+      if (!email.trim() || !password) {
+        setError('Email and password are required.');
+        return;
+      }
+      void performLogin(email, password);
+    },
+    [email, password, performLogin],
+  );
 
-  async function handleRegisterSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (regFullName.trim().length < 2) {
-      setError('Full name must be at least 2 characters.');
-      return;
-    }
-    if (!regEmail.includes('@')) {
-      setError('Please enter a valid email address.');
-      return;
-    }
-    if (regPassword.length < 8) {
-      setError('Password must be at least 8 characters.');
-      return;
-    }
-    if (regRole === 'HR' && regCompanyName.trim().length < 2) {
-      setError('Company name is required for HR Recruiter accounts.');
-      return;
-    }
+  const handleRegisterSubmit = useCallback(
+    async (e: FormEvent) => {
+      e.preventDefault();
+      if (regFullName.trim().length < 2) {
+        setError('Full name must be at least 2 characters.');
+        return;
+      }
+      if (!regEmail.includes('@')) {
+        setError('Please enter a valid email address.');
+        return;
+      }
+      if (regPassword.length < 8) {
+        setError('Password must be at least 8 characters.');
+        return;
+      }
+      if (regRole === 'HR' && regCompanyName.trim().length < 2) {
+        setError('Company name is required for HR Recruiter accounts.');
+        return;
+      }
 
-    setLoadingAction('register');
-    setError(null);
-    try {
-      const res = await api.register({
-        fullName: regFullName.trim(),
-        email: regEmail.trim(),
-        password: regPassword,
-        role: regRole,
-        ...(regRole === 'HR' ? { companyName: regCompanyName.trim() } : {}),
-      });
-      onLoginSuccess(
-        res.user,
-        res.token,
-        `Account created and signed in as ${res.user.fullName} (${res.user.role}).`,
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Registration failed.');
-    } finally {
-      setLoadingAction(null);
-    }
-  }
+      setLoadingAction('register');
+      setError(null);
+      try {
+        const res = await api.register({
+          fullName: regFullName.trim(),
+          email: regEmail.trim(),
+          password: regPassword,
+          role: regRole,
+          ...(regRole === 'HR' ? { companyName: regCompanyName.trim() } : {}),
+        });
+        onLoginSuccess(
+          res.user,
+          res.token,
+          `Account created and signed in as ${res.user.fullName} (${res.user.role}).`,
+        );
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Registration failed.');
+      } finally {
+        setLoadingAction(null);
+      }
+    },
+    [regFullName, regEmail, regPassword, regRole, regCompanyName, onLoginSuccess],
+  );
 
   return (
     <section aria-labelledby="demo-auth-heading" className="space-y-6">
@@ -123,26 +111,27 @@ export function DemoAuthPanel({ onLoginSuccess }: DemoAuthPanelProps) {
           1-Click Demo Role Login
         </h2>
         <p className="text-sm text-slate-600">
-          Select a pre-seeded persona for instant testing, or sign in / create a new account below.
+          Select a pre-seeded persona for instant access, or sign in / create a new account below.
         </p>
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">
         {DEMO_PERSONAS.map((persona) => {
-          const Icon = persona.icon;
+          const Icon = PERSONA_ICONS[persona.label];
           const isLoading = loadingAction === persona.email;
           return (
             <button
               key={persona.email}
               type="button"
               disabled={loadingAction !== null}
-              onClick={() => void performLogin(persona.email, 'OfferTrust@2026')}
+              aria-busy={isLoading}
+              onClick={() => void performLogin(persona.email, DEFAULT_DEMO_PASSWORD)}
               className="group flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-indigo-400 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 disabled:opacity-60"
             >
               <div>
                 <div className="flex items-center justify-between">
                   <span
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${persona.badge}`}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${persona.badgeClass}`}
                   >
                     <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                     {persona.label}
@@ -160,9 +149,12 @@ export function DemoAuthPanel({ onLoginSuccess }: DemoAuthPanelProps) {
         })}
       </div>
 
-      {/* Manual Sign In / Create Account Card */}
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div role="tablist" aria-label="Authentication Mode" className="flex gap-2 border-b border-slate-200 pb-3">
+        <div
+          role="tablist"
+          aria-label="Authentication Mode"
+          className="flex gap-2 border-b border-slate-200 pb-3"
+        >
           <button
             type="button"
             role="tab"
@@ -247,6 +239,7 @@ export function DemoAuthPanel({ onLoginSuccess }: DemoAuthPanelProps) {
               <button
                 type="submit"
                 disabled={loadingAction !== null}
+                aria-busy={loadingAction === email && email !== ''}
                 className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
               >
                 {loadingAction === email && email ? 'Signing in…' : 'Sign In'}
@@ -355,6 +348,7 @@ export function DemoAuthPanel({ onLoginSuccess }: DemoAuthPanelProps) {
             <button
               type="submit"
               disabled={loadingAction !== null}
+              aria-busy={loadingAction === 'register'}
               className="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
             >
               {loadingAction === 'register' ? 'Creating Account…' : 'Create Account'}

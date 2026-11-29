@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Fingerprint, Link2, Search } from 'lucide-react';
-import { api } from '../lib/api';
-import type { AuditLogEntry, OfferRecord } from '../types/offertrust';
+import { api } from '../services/api';
+import type { AuditLogEntry, OfferRecord } from '../types';
 import { StatusBadge } from './StatusBadge';
 
-export function AuditLedger() {
+export function VerificationLedger() {
   const [search, setSearch] = useState('');
   const [offers, setOffers] = useState<OfferRecord[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
@@ -25,10 +25,27 @@ export function AuditLedger() {
     void loadLedger();
   }, [loadLedger]);
 
-  function handleSearch(e: FormEvent) {
-    e.preventDefault();
-    void loadLedger(search);
-  }
+  const handleSearch = useCallback(
+    (e: FormEvent) => {
+      e.preventDefault();
+      void loadLedger(search);
+    },
+    [loadLedger, search],
+  );
+
+  const parsedOffers = useMemo(
+    () =>
+      offers.map((offer) => {
+        let flags: string[] = [];
+        try {
+          flags = offer.forensicFlags ? (JSON.parse(offer.forensicFlags) as string[]) : [];
+        } catch {
+          flags = [];
+        }
+        return { ...offer, parsedFlags: flags };
+      }),
+    [offers],
+  );
 
   return (
     <div className="space-y-8">
@@ -60,6 +77,7 @@ export function AuditLedger() {
             <button
               type="submit"
               aria-label="Search verification registry"
+              aria-busy={loading}
               className="rounded-lg bg-slate-900 px-3 py-2 text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
             >
               <Search className="h-4 w-4" aria-hidden="true" />
@@ -68,7 +86,9 @@ export function AuditLedger() {
         </div>
 
         {loading ? (
-          <p className="mt-4 text-sm text-slate-600">Loading verification registry…</p>
+          <p className="mt-4 text-sm text-slate-600" role="status">
+            Loading verification registry…
+          </p>
         ) : (
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-left text-sm">
@@ -82,50 +102,42 @@ export function AuditLedger() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {offers.map((offer) => {
-                  const flags = (() => {
-                    try {
-                      return JSON.parse(offer.forensicFlags) as string[];
-                    } catch {
-                      return [];
-                    }
-                  })();
-                  return (
-                    <tr key={offer.id}>
-                      <td className="py-3 pr-4 font-mono text-xs font-bold text-indigo-700">
-                        {offer.offerCode}
-                      </td>
-                      <td className="py-3 pr-4">
-                        <p className="font-semibold text-slate-900">{offer.companyName}</p>
-                        <p className="text-xs text-slate-600">{offer.roleTitle}</p>
-                      </td>
-                      <td className="py-3 pr-4 font-mono text-xs text-slate-700">
-                        <span className="inline-flex items-center gap-1">
-                          <Fingerprint className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-                          {offer.documentSha256.slice(0, 20)}…
-                        </span>
-                      </td>
-                      <td className="py-3 pr-4">
-                        <span className="font-mono text-xs font-semibold">
-                          {offer.forensicScore}/100
-                        </span>
-                        {flags.length > 0 && (
-                          <p className="mt-0.5 text-xs text-rose-700">{flags.join(', ')}</p>
-                        )}
-                      </td>
-                      <td className="py-3">
-                        <StatusBadge status={offer.verificationStatus} />
-                      </td>
-                    </tr>
-                  );
-                })}
+                {parsedOffers.map((offer) => (
+                  <tr key={offer.id}>
+                    <td className="py-3 pr-4 font-mono text-xs font-bold text-indigo-700">
+                      {offer.offerCode}
+                    </td>
+                    <td className="py-3 pr-4">
+                      <p className="font-semibold text-slate-900">{offer.companyName}</p>
+                      <p className="text-xs text-slate-600">{offer.roleTitle}</p>
+                    </td>
+                    <td className="py-3 pr-4 font-mono text-xs text-slate-700">
+                      <span className="inline-flex items-center gap-1">
+                        <Fingerprint className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                        {offer.documentSha256.slice(0, 20)}…
+                      </span>
+                    </td>
+                    <td className="py-3 pr-4">
+                      <span className="font-mono text-xs font-semibold">
+                        {offer.forensicScore}/100
+                      </span>
+                      {offer.parsedFlags.length > 0 && (
+                        <p className="mt-0.5 text-xs text-rose-700">
+                          {offer.parsedFlags.join(', ')}
+                        </p>
+                      )}
+                    </td>
+                    <td className="py-3">
+                      <StatusBadge status={offer.verificationStatus} />
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
         )}
       </section>
 
-      {/* Tamper-Evident Audit Chain Timeline */}
       <section
         aria-labelledby="audit-chain-heading"
         className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm"

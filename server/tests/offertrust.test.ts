@@ -357,4 +357,52 @@ describe('OfferTrust End-to-End Integration Suite (Isolated DB)', () => {
     expect(blacklistedLogin.status).toBe(403);
     expect(blacklistedLogin.body.error.code).toBe('ACCOUNT_BLACKLISTED');
   });
+
+  it('Test 12 (Pagination Bounds): GET /api/transparency/ledger enforces page & limit max cap (50)', async () => {
+    const res = await request(app).get('/api/transparency/ledger?page=1&limit=200');
+    expect(res.status).toBe(200);
+    expect(res.body.pagination.page).toBe(1);
+    expect(res.body.pagination.limit).toBe(50);
+    expect(Array.isArray(res.body.offers)).toBe(true);
+    expect(Array.isArray(res.body.auditLogs)).toBe(true);
+
+    const pageTwoRes = await request(app).get('/api/transparency/ledger?page=2&limit=2');
+    expect(pageTwoRes.status).toBe(200);
+    expect(pageTwoRes.body.pagination.page).toBe(2);
+    expect(pageTwoRes.body.pagination.limit).toBe(2);
+    expect(pageTwoRes.body.offers.length).toBeLessThanOrEqual(2);
+  });
+
+  it('Test 13 (Cache-Control & Compression): benchmarks endpoint returns max-age=30 and supports gzip', async () => {
+    const res = await request(app)
+      .get('/api/transparency/benchmarks')
+      .set('Accept-Encoding', 'gzip');
+
+    expect(res.status).toBe(200);
+    expect(res.headers['cache-control']).toBe('public, max-age=30');
+    expect(Array.isArray(res.body.benchmarks)).toBe(true);
+  });
+
+  it('Test 14 (Input Validation Resilience): rejects malformed offer upload and consent payloads with 400', async () => {
+    const badOffer = await request(app)
+      .post('/api/offers/upload')
+      .set('Authorization', `Bearer ${candidateToken}`)
+      .send({ companyName: 'A', ctcTotal: -100 });
+
+    expect(badOffer.status).toBe(400);
+    expect(badOffer.body.error.code).toBe('VALIDATION_ERROR');
+
+    const badConsent = await request(app)
+      .post('/api/consent/grant')
+      .set('Authorization', `Bearer ${candidateToken}`)
+      .send({
+        offerId: 'non-existent',
+        hrEmail: 'not-an-email',
+        disclosureLevel: 'BRACKET_PROOF',
+        expiresAt: new Date(Date.now() + 86400_000).toISOString(),
+      });
+
+    expect(badConsent.status).toBe(400);
+    expect(badConsent.body.error.code).toBe('VALIDATION_ERROR');
+  });
 });

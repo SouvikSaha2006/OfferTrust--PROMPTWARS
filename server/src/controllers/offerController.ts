@@ -125,10 +125,13 @@ export async function listMyOffers(
     if (!req.user) {
       throw new AppError('Authentication required', 401, 'UNAUTHORIZED');
     }
+    const page = typeof req.query.page === 'string' ? Number(req.query.page) : undefined;
+    const limit = typeof req.query.limit === 'string' ? Number(req.query.limit) : undefined;
     const offers = await listOffersForActor({
       userId: req.user.userId,
       email: req.user.email,
       role: req.user.role,
+      pagination: { page, limit },
     });
     res.status(200).json({ offers });
   } catch (err) {

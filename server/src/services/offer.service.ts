@@ -1,12 +1,18 @@
 import crypto from 'node:crypto';
 import { prisma } from '../config/prisma.js';
+import {
+  normalizePagination,
+  type CandidateStatus,
+  type PaginationQuery,
+  type UserRole,
+  type VerificationStatus,
+} from '../types/index.js';
+import { transparencyCache } from '../utils/cache.js';
 import { AppError } from '../utils/errors.js';
-import type { UserRole } from '../utils/jwt.js';
 import { recordAuditLog } from './audit.service.js';
 import { analyzeOfferForensics, computeOfferDocumentHash } from './forensic.service.js';
 
-export type VerificationStatus = 'PENDING_VERIFICATION' | 'VERIFIED' | 'REJECTED' | 'EXPIRED';
-export type CandidateStatus = 'OFFERED' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN' | 'JOINED';
+export type { CandidateStatus, VerificationStatus };
 
 export interface UploadOfferInput {
   candidateId: string;
@@ -67,7 +73,7 @@ export async function uploadCandidateOffer(input: UploadOfferInput) {
 
   const offerCode = await generateUniqueOfferCode();
 
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const offer = await tx.offer.create({
       data: {
         offerCode,
@@ -106,6 +112,9 @@ export async function uploadCandidateOffer(input: UploadOfferInput) {
       forensics,
     };
   });
+
+  transparencyCache.invalidateByPrefix('benchmarks:');
+  return result;
 }
 
 export async function issueVerifiedOffer(input: IssueOfferInput) {
@@ -161,8 +170,8 @@ export async function issueVerifiedOffer(input: IssueOfferInput) {
 
   const offerCode = await generateUniqueOfferCode();
 
-  return prisma.$transaction(async (tx) => {
-    const offer = await tx.offer.create({
+  const offer = await prisma.$transaction(async (tx) => {
+    const created = await tx.offer.create({
       data: {
         offerCode,
         candidateId: candidate.id,
@@ -189,14 +198,17 @@ export async function issueVerifiedOffer(input: IssueOfferInput) {
         actorEmail: hrUser.email,
         action: 'OFFER_ISSUED',
         entityType: 'OFFER',
-        entityId: offer.id,
-        details: `Verified HR issued offer ${offer.offerCode} to ${candidate.email}`,
+        entityId: created.id,
+        details: `Verified HR issued offer ${created.offerCode} to ${candidate.email}`,
       },
       tx,
     );
 
-    return offer;
+    return created;
   });
+
+  transparencyCache.invalidateByPrefix('benchmarks:');
+  return offer;
 }
 
 export async function verifyOrRejectOffer(params: {
@@ -229,8 +241,8 @@ export async function verifyOrRejectOffer(params: {
     }
   }
 
-  return prisma.$transaction(async (tx) => {
-    const updated = await tx.offer.update({
+  const updated = await prisma.$transaction(async (tx) => {
+    const nextOffer = await tx.offer.update({
       where: { id: offer.id },
       data: { verificationStatus: params.decision },
     });
@@ -240,14 +252,18 @@ export async function verifyOrRejectOffer(params: {
         actorEmail: params.actorEmail,
         action: params.decision === 'VERIFIED' ? 'OFFER_VERIFIED' : 'OFFER_REJECTED',
         entityType: 'OFFER',
-        entityId: updated.id,
-        details: `Offer ${updated.offerCode} marked ${params.decision}${params.reason ? `: ${params.reason}` : ''}`,
+        entityId: nextOffer.id,
+        details: `Offer ${nextOffer.offerCode} marked ${params.decision}${params.reason ? `: ${params.reason}` : ''}`,
       },
       tx,
     );
 
-    return updated;
+    return nextOffer;
   });
+
+  transparencyCache.invalidateByPrefix('benchmarks:');
+  transparencyCache.invalidateByPrefix(`public-verify:${updated.offerCode}`);
+  return updated;
 }
 
 export async function updateCandidateOfferStatus(params: {
@@ -290,16 +306,40 @@ export async function listOffersForActor(params: {
   userId: string;
   email: string;
   role: UserRole;
+  pagination?: PaginationQuery;
 }) {
+  const { skip, take } = normalizePagination(params.pagination);
+
   if (params.role === 'CANDIDATE') {
     return prisma.offer.findMany({
       where: { candidateId: params.userId },
-      include: {
+      select: {
+        id: true,
+        offerCode: true,
+        candidateId: true,
+        candidateEmail: true,
+        companyName: true,
+        hrEmail: true,
+        roleTitle: true,
+        ctcTotal: true,
+        fixedPay: true,
+        variablePay: true,
+        currency: true,
+        joiningDate: true,
+        verificationStatus: true,
+        candidateStatus: true,
+        documentSha256: true,
+        forensicScore: true,
+        shareCompensationDefault: true,
+        createdAt: true,
         consentGrants: {
           orderBy: { createdAt: 'desc' },
+          take: 20,
         },
       },
       orderBy: { createdAt: 'desc' },
+      skip,
+      take,
     });
   }
 
@@ -316,11 +356,37 @@ export async function listOffersForActor(params: {
           { verificationStatus: 'PENDING_VERIFICATION' },
         ],
       },
+      select: {
+        id: true,
+        offerCode: true,
+        candidateEmail: true,
+        companyName: true,
+        roleTitle: true,
+        verificationStatus: true,
+        candidateStatus: true,
+        forensicScore: true,
+        createdAt: true,
+      },
       orderBy: { createdAt: 'desc' },
+      skip,
+      take,
     });
   }
 
   return prisma.offer.findMany({
+    select: {
+      id: true,
+      offerCode: true,
+      candidateEmail: true,
+      companyName: true,
+      roleTitle: true,
+      verificationStatus: true,
+      candidateStatus: true,
+      forensicScore: true,
+      createdAt: true,
+    },
     orderBy: { createdAt: 'desc' },
+    skip,
+    take,
   });
 }
