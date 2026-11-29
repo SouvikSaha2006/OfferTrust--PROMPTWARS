@@ -1,7 +1,7 @@
 import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { prisma } from './config/prisma.js';
-import { seedDatabase } from '../prisma/seed.js';
+import { seedDatabase } from './services/seed.service.js';
 
 async function bootstrap(): Promise<void> {
   await prisma.$connect();
